@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Launch the stopwatch in a chrome-less (app-mode) Chromium window.
+#
+# Usage:  ./stopwatch [--server] [--start]
+#
+#   ./stopwatch              open the stopwatch straight from app/stopwatch.html (no server)
+#   ./stopwatch --start      ...and start it immediately
+#   ./stopwatch --server     serve app/ with server.js (Node.js) on http://localhost
+#                            instead; this is the version Chrome can install as an app.
+#                            The server stops by itself about 3 minutes after the
+#                            last stopwatch window closes.
+#   ./stopwatch --server --start
+#
+# Environment overrides:
+#   STOPWATCH_BROWSER  browser executable to use           (default: first found)
+#   STOPWATCH_SIZE     initial window size, WIDTH,HEIGHT   (default 420,420)
+#   STOPWATCH_PORT     port for --server                   (default 8775)
+set -euo pipefail
+
+# usage() prints this script’s own header comment as the help text, so the help and the comment can never drift apart
+usage() { sed -n '2,/^set -euo/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+size=${STOPWATCH_SIZE:-420,420}
+# Not the countdown timer's 8765: if both apps used one port, whichever server
+# started first would answer for both, and one launcher would open the other's app.
+port=${STOPWATCH_PORT:-8775}
+
+server=0
+autostart=0
+for arg in "$@"; do
+  case $arg in
+    --server)  server=1 ;;
+    --start)   autostart=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*)        echo "stopwatch: sorry, I don't recognise the option \"$arg\". Here is what I understand:" >&2; echo >&2; usage >&2; exit 2 ;;
+    *)         echo "stopwatch: sorry, I don't take a duration (I got \"$arg\"); a stopwatch always starts from zero. Please use --start if you want it to start straight away." >&2; exit 2 ;;
+  esac
+done
+
+# Percent-encode a filesystem path for use in a file:// URL (keeps / and safe characters).
+urlencode_path() {
+  local LC_ALL=C s=$1 out= c i
+  for (( i = 0; i < ${#s}; i++ )); do
+    c=${s:i:1}
+    case $c in
+      [A-Za-z0-9/._~-]) out+=$c ;;
+      *) printf -v c '%%%02X' "'$c"; out+=$c ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
+if (( server )); then
+  url="http://localhost:${port}/"
+  port_open() { (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; }  # /dev/tcp/HOST/PORT isn't a real file. It's a bash feature: opening that "path" makes bash try a TCP connection to that host and port (https://www.gnu.org/software/bash/manual/bash.html#Redirections)
+  # Start the server in the background if nothing is listening yet. With
+  # --exit-when-idle it stops by itself about 3 minutes after the last
+  # stopwatch window closes (each open window pings it every 30 s; see app.js).
+  if ! port_open; then
+    command -v node >/dev/null 2>&1 || { echo "stopwatch: sorry, --server needs Node.js, which I couldn't find. Please install it (Kubuntu: sudo apt install nodejs; Fedora: sudo dnf install nodejs), or run ./stopwatch without --server." >&2; exit 1; }
+    nohup node "${here}/server.js" --port "${port}" --quiet --exit-when-idle 3m >/dev/null 2>&1 &
+    for _ in $(seq 1 30); do port_open && break; sleep 0.1; done
+    port_open || { echo "stopwatch: sorry, the server didn't start on port ${port}. Please try again, or choose another port with STOPWATCH_PORT (e.g. STOPWATCH_PORT=8776 ./stopwatch --server)." >&2; exit 1; }
+  fi
+else
+  url="file://$(urlencode_path "${here}/app/stopwatch.html")"
+fi
+
+if (( autostart )); then
+  url+="?autostart=1"
+fi
+
+browser=${STOPWATCH_BROWSER:-}
+if [[ -z $browser ]]; then
+  for b in chromium chromium-browser google-chrome-stable google-chrome brave-browser microsoft-edge; do
+    if command -v "$b" >/dev/null 2>&1; then browser=$b; break; fi
+  done
+fi
+[[ -n $browser ]] || { echo "stopwatch: sorry, no Chromium-family browser found; please set STOPWATCH_BROWSER" >&2; exit 1; }
+
+# Unlike the countdown timer, no Chromium profile of its own: the countdown
+# needs one only so its chime may play without a click, and a stopwatch makes
+# no sound. So the window opens in your normal Chromium profile.
+exec "$browser" --app="${url}" --window-size="${size}" >/dev/null 2>&1

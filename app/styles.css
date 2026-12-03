@@ -1,0 +1,248 @@
+:root {
+  --bg: #0e1116;
+  --face: #151a21;
+  --track: #232b37;
+  --tick: #3a4452;
+  --tick-major: #6b7686;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #4cc2ff;
+  --sweep: #ff8a5c;
+  --btn: #1c232d;
+  --btn-hover: #263040;
+  --current: var(--accent);
+  /* The clock is never laid out smaller than this; in a window too small
+     for face + controls, app.js scales the whole UI down instead. */
+  --face-min: 200px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #eef1f4;
+    --face: #ffffff;
+    --track: #e2e7ed;
+    --tick: #c3cad3;
+    --tick-major: #7d8794;
+    --text: #1b2028;
+    --muted: #66707c;
+    --accent: #0a84d6;
+    --sweep: #e0562f;
+    --btn: #ffffff;
+    --btn-hover: #e6ebf0;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* --ui-scale is set by app.js: 1 normally, < 1 when the window is smaller than
+   the minimum layout. .app is then laid out larger (100vw / scale) and scaled
+   back down, so it exactly fills the window with everything still visible. */
+.app {
+  --s: var(--ui-scale, 1);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  width: calc(100vw / var(--s));
+  height: calc(100vh / var(--s));
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}
+
+/* ---------- clock face ---------- */
+
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 12px;
+}
+
+.face {
+  --size: min(100cqw, 100cqh);   /* app.js keeps this >= --face-min */
+  width: var(--size);
+  height: var(--size);
+  position: relative;
+  container-type: size;
+  cursor: pointer;
+}
+
+.face svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.disc { fill: var(--face); }
+.ticks line { stroke: var(--tick); stroke-width: 0.8; stroke-linecap: round; }
+.ticks line.major { stroke: var(--tick-major); stroke-width: 1.6; }
+
+.labels text, .hour-labels text {
+  fill: var(--muted);
+  font-size: 7px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.hour-labels text { font-size: 5.4px; font-weight: 600; fill: var(--tick-major); }
+
+.track { fill: none; stroke: var(--track); stroke-width: 7; }
+/* Faint full ring once more than an hour has passed (the hand is then lapping). */
+.arc-hours { fill: none; stroke: var(--current); stroke-width: 7; opacity: 0; }
+.face.multi-hour .arc-hours { opacity: 0.28; }
+.arc {
+  fill: none;
+  stroke: var(--current);
+  stroke-width: 7;
+  stroke-dasharray: 0 100;
+  transition: stroke 0.6s;
+}
+.porthole { fill: none; stroke: var(--track); stroke-width: 0.8; }
+
+.hand line { stroke-linecap: round; }
+.hand-hour line { stroke: var(--text); stroke-width: 4.5; }
+.hand-min line { stroke: var(--text); stroke-width: 2.4; }
+.hand-min circle { fill: var(--text); stroke: var(--face); stroke-width: 1.4; }
+.hand-sec line { stroke: var(--sweep); stroke-width: 0.9; }
+.hand-sec circle { fill: var(--sweep); }
+
+.readout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.digits {
+  font-size: 13cqmin;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--text);
+}
+.digits.long { font-size: 9.5cqmin; }
+/* Hundredths: smaller and fainter, so the whole seconds stay easy to read. */
+.frac { font-size: 0.45em; opacity: 0.7; letter-spacing: 0; }
+
+/* Deliberately understated: thin, translucent track + translucent fill. */
+.bar {
+  width: 32cqmin;
+  height: max(2px, 0.8cqmin);
+  margin-top: 2.8cqmin;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.bar > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--current);
+  opacity: 0.55;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.status {
+  margin-top: 2.2cqmin;
+  font-size: 3.2cqmin;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  min-height: 1.2em;
+}
+
+/* Stopped part-way: the digits dim, as a paused countdown's do. */
+.face.stopped .digits { opacity: 0.55; }
+
+/* ---------- controls: overlaid on the clock, shown on hover ----------
+   The controls sit inside .face (so sizes can use the face's cqmin units),
+   centred near its bottom. Their box is transparent and only as big as the
+   controls it holds; it takes the pointer only while shown. They appear while
+   the pointer is over the clock or keyboard focus is inside them. */
+
+.controls {
+  --pe: none;                       /* the overlay takes clicks only while shown */
+  position: absolute;
+  left: 50%;
+  bottom: 5cqmin;
+  width: max-content;               /* only as big as the controls it holds */
+  transform: translateX(-50%);
+  display: grid;
+  gap: 1.8cqmin;
+  justify-items: center;
+  background: transparent;
+  pointer-events: var(--pe);
+  font-size: clamp(9px, 3.6cqmin, 16px);
+  opacity: 0;
+  transition: opacity 0.2s ease 0.3s;   /* hide after a short delay */
+}
+.face:hover .controls,
+.face:focus-within .controls {
+  --pe: auto;
+  opacity: 1;
+  transition-delay: 0s;                 /* show immediately */
+}
+
+.row { display: flex; gap: 0.45em; justify-content: center; align-items: center; }
+
+button {
+  font: inherit;
+  font-size: 1em;
+  color: var(--text);
+  background: var(--btn);
+  border: 1px solid var(--track);
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+button { cursor: pointer; }
+button:hover { background: var(--btn-hover); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+button.primary:hover { filter: brightness(1.1); }
+
+button.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.9em;
+  height: 2.2em;
+  padding: 0;
+}
+button.icon.primary { width: 3.9em; }
+/* "display: inline-grid" above would otherwise override the hidden attribute (the install button starts hidden). */
+button.icon[hidden] { display: none; }
+
+/* The install button comes and goes (see "install" in app.js). Inside the row
+   it would re-centre the row each time, sliding the other buttons sideways
+   under the pointer. So its slot is taken out of the row's layout and hung off
+   the row's right end. The slot's left padding is the usual gap between
+   buttons; being part of the controls, a click in that gap doesn't start the
+   stopwatch. With the button hidden, the slot is removed as well. */
+.actions { position: relative; }
+.install-slot { position: absolute; left: 100%; top: 0; padding-left: 0.45em; display: flex; }
+.install-slot:has([hidden]) { display: none; }
+button.icon svg {
+  width: 1.35em;
+  height: 1.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arc, .controls { transition: none; }
+}
