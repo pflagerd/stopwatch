@@ -234,6 +234,15 @@ let lastFrac = '';
 let lastStatus = '';
 let lastTitle = '';
 
+// Chromium doesn't pass a new document.title to the window straight away: it
+// collects UI changes and applies them on a timer, kUIUpdateCoalescingTime =
+// 200 ms, started by the first change (BrowserUiController::ScheduleUIUpdate ->
+// ProcessPendingUIUpdates -> UpdateTitleBar), so the title bar shows each new
+// second about 200 ms after the face does. Setting the title that much early
+// cancels it out. The window manager's own redraw adds a little more, unmeasured.
+// https://github.com/chromium/chromium/blob/6e455767e57026f689339ebed30c559783b9c1e0/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc#L37
+const TITLE_LEAD_MS = 200;
+
 function render(now = Date.now()) {
   const e = elapsedAt(now);
 
@@ -282,7 +291,10 @@ function render(now = Date.now()) {
   el.face.classList.toggle('stopped', state.status === 'stopped');
 
   // Whole seconds only in the title, so the window title doesn't flicker 100 times a second.
-  const title = state.status === 'idle' ? 'Stopwatch' : `${t.whole} · Stopwatch`;
+  // While running, the title is set TITLE_LEAD_MS early, because Chromium shows a
+  // new title about that much late (see TITLE_LEAD_MS); stopped, it shows the exact time.
+  const title = state.status === 'idle' ? 'Stopwatch'
+    : `${state.status === 'running' ? formatClock(e + TITLE_LEAD_MS).whole : t.whole} · Stopwatch`;
   if (title !== lastTitle) { document.title = title; lastTitle = title; }
 }
 

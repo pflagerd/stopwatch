@@ -29,9 +29,17 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
     t.check('status reads "STARTED <time>" while running', /^started \d{1,2}:\d{2}/.test(shown.text) && shown.upper === 'uppercase', `${shown.text} (${shown.upper})`);
     await sleep(3200); v = await view(p);
     t.check('counts up', /^00:0[34]\.\d\d$/.test(v.digits) && v.label === 'Stop', v.digits);
-    t.check('title shows whole seconds only', /^00:0[34] · Stopwatch$/.test(v.title), v.title);
+    t.check('title shows whole seconds only', /^00:0[345] · Stopwatch$/.test(v.title), v.title);
+    // While running, the title runs 200 ms ahead of the face (TITLE_LEAD_MS in app.js),
+    // to make up for Chromium's 200 ms delay in passing it to the window.
+    // Sample for just over a second: every sample must be the face's second or the
+    // next one, and the next one must turn up (in the last 200 ms of each second).
+    { const lead = [];
+      for (let i = 0; i < 24; i++) { const x = await view(p); lead.push((Number(x.title.slice(3, 5)) - Number(x.digits.slice(3, 5)) + 60) % 60); await sleep(50); }
+      t.check('running: the title leads the face by up to one second, never lags', lead.every((k) => k === 0 || k === 1) && lead.includes(1), lead.join('')); }
     await p.keyboard.press('Space'); const held = (await view(p)).digits; await sleep(1200); v = await view(p);
     t.check('Space stops it; the time holds; button offers Resume', v.status === 'stopped' && v.digits === held && v.label === 'Resume', `${v.digits} ${v.label}`);
+    t.check('stopped: the title shows the exact stopped second', v.title === `${held.slice(0, 5)} · Stopwatch`, v.title);
     await p.reload(); await sleep(250); v = await view(p);
     t.check('reload keeps the stopped time', v.status === 'stopped' && v.digits === held, v.digits);
     await p.keyboard.press('Space'); await sleep(1100); v = await view(p);
