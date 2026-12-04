@@ -12,7 +12,7 @@
  * all the files afresh.
  */
 
-const VERSION = 'v5';   // v5: window title set 200 ms early while running, to cancel Chromium's title delay
+const VERSION = 'v5';   // v5: window title set early while running (default 250 ms, ?titlelead=MS), to cancel Chromium's title delay
 const CACHE = `stopwatch-${VERSION}`;
 // The page itself is precached by name, not as './', so that installing the
 // service worker doesn't depend on the web server mapping '/' to stopwatch.html.

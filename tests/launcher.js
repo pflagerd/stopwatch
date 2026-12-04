@@ -44,6 +44,11 @@ try {
   r = run(['--start']);
   t.check('--start: ?autostart=1', has(r, `--app=${fileURL}?autostart=1`), r.browserArgs[0]);
 
+  r = run(['--start', '--title-lead', '0300']);
+  t.check('--title-lead 0300: ?autostart=1&titlelead=300', r.code === 0 && has(r, `--app=${fileURL}?autostart=1&titlelead=300`), r.browserArgs[0]);
+  r = run(['--title-lead', '1001']);
+  t.check('--title-lead 1001: exit 2 with a polite message', r.code === 2 && /^stopwatch: sorry, --title-lead needs a whole number/.test(r.out), r.out.split('\n')[0]);
+
   r = run(['--server', '--start']);
   t.check('--server --start: http://localhost:<port>/?autostart=1', r.code === 0 && has(r, '--app=http://localhost:8799/?autostart=1'), r.browserArgs[0] || r.out);
   const cmd = spawnSync('pgrep', ['-af', 'server.js --port 8799'], { encoding: 'utf8' }).stdout.trim();

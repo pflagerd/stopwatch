@@ -37,6 +37,9 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
     { const lead = [];
       for (let i = 0; i < 24; i++) { const x = await view(p); lead.push((Number(x.title.slice(3, 5)) - Number(x.digits.slice(3, 5)) + 60) % 60); await sleep(50); }
       t.check('running: the title leads the face by up to one second, never lags', lead.every((k) => k === 0 || k === 1) && lead.includes(1), lead.join('')); }
+    { const q = await open(URL + '?autostart=1&titlelead=0'); const lag = [];
+      for (let i = 0; i < 24; i++) { const x = await view(q); lag.push((Number(x.title.slice(3, 5)) - Number(x.digits.slice(3, 5)) + 60) % 60); await sleep(50); }
+      t.check('?titlelead=0: the title shows the face\'s own second', lag.every((k) => k === 0) && q.url() === URL, lag.join('')); await q.close(); }
     await p.keyboard.press('Space'); const held = (await view(p)).digits; await sleep(1200); v = await view(p);
     t.check('Space stops it; the time holds; button offers Resume', v.status === 'stopped' && v.digits === held && v.label === 'Resume', `${v.digits} ${v.label}`);
     t.check('stopped: the title shows the exact stopped second', v.title === `${held.slice(0, 5)} · Stopwatch`, v.title);

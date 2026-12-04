@@ -239,9 +239,13 @@ let lastTitle = '';
 // 200 ms, started by the first change (BrowserUiController::ScheduleUIUpdate ->
 // ProcessPendingUIUpdates -> UpdateTitleBar), so the title bar shows each new
 // second about 200 ms after the face does. Setting the title that much early
-// cancels it out. The window manager's own redraw adds a little more, unmeasured.
+// cancels it out.
 // https://github.com/chromium/chromium/blob/6e455767e57026f689339ebed30c559783b9c1e0/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc#L37
-const TITLE_LEAD_MS = 200;
+// With 200 ms the owner still saw a small lag, which I guess is Chromium and the
+// window manager (KWin) each redrawing the title bar on their next frame; that
+// part is unmeasured, so the default adds 50 ms for it, and ?titlelead=MS
+// (./stopwatch --title-lead MS) overrides it for one window, to tune it by eye.
+let TITLE_LEAD_MS = 250;
 
 function render(now = Date.now()) {
   const e = elapsedAt(now);
@@ -541,8 +545,11 @@ function bindEvents() {
 
 function applyUrlParams() {
   const params = new URLSearchParams(location.search);
-  if (!params.has('autostart')) return;
-  if (['1', 'true', 'yes', ''].includes(params.get('autostart'))) { reset(); start(); }
+  if (!params.has('autostart') && !params.has('titlelead')) return;
+  // A whole number of ms from 0 to 1000; anything else keeps the default.
+  const lead = Number(params.get('titlelead'));
+  if (params.has('titlelead') && Number.isInteger(lead) && lead >= 0 && lead <= 1000) TITLE_LEAD_MS = lead;
+  if (params.has('autostart') && ['1', 'true', 'yes', ''].includes(params.get('autostart'))) { reset(); start(); }
   // Strip the params so a reload doesn't restart the stopwatch.
   history.replaceState(null, '', location.pathname);
 }
