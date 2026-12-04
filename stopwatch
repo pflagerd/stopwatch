@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Launch the stopwatch in a chrome-less (app-mode) Chromium window.
 #
-# Usage:  ./stopwatch [--server] [--start]
+# Usage:  ./stopwatch [--server] [--start] [--title-lead MS]
 #
 #   ./stopwatch              open the stopwatch straight from app/stopwatch.html (no server)
 #   ./stopwatch --start      ...and start it immediately
@@ -10,11 +10,19 @@
 #                            The server stops by itself about 3 minutes after the
 #                            last stopwatch window closes.
 #   ./stopwatch --server --start
+#   ./stopwatch --title-lead 300
+#                            show each new second in the window title 300 ms early
+#                            (default 180), to tune how well the title keeps pace
+#                            with the face; whole milliseconds, 0 to 1000.
+#                            It's remembered: later runs without --title-lead use it,
+#                            from ~/.config/stopwatch/title-lead (delete that file
+#                            to go back to the default)
 #
 # Environment overrides:
 #   STOPWATCH_BROWSER  browser executable to use           (default: first found)
 #   STOPWATCH_SIZE     initial window size, WIDTH,HEIGHT   (default 420,420)
 #   STOPWATCH_PORT     port for --server                   (default 8775)
+#   XDG_CONFIG_HOME    where the remembered --title-lead is kept (default ~/.config)
 set -euo pipefail
 
 # usage() prints this script’s own header comment as the help text, so the help and the comment can never drift apart
@@ -28,10 +36,19 @@ port=${STOPWATCH_PORT:-8775}
 
 server=0
 autostart=0
-for arg in "$@"; do
+title_lead=''
+save_lead=0
+# A while/shift loop rather than "for arg", because --title-lead takes the next word as its value.
+while (( $# )); do
+  arg=$1; shift
   case $arg in
     --server)  server=1 ;;
     --start)   autostart=1 ;;
+    --title-lead)
+      if [[ $# -eq 0 || ! $1 =~ ^[0-9]+$ ]] || (( 10#$1 > 1000 )); then
+        echo "stopwatch: sorry, --title-lead needs a whole number of milliseconds from 0 to 1000 after it; please try, for example, --title-lead 300" >&2; exit 2
+      fi
+      title_lead=$((10#$1)); save_lead=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*)        echo "stopwatch: sorry, I don't recognise the option \"$arg\". Here is what I understand:" >&2; echo >&2; usage >&2; exit 2 ;;
     *)         echo "stopwatch: sorry, I don't take a duration (I got \"$arg\"); a stopwatch always starts from zero. Please use --start if you want it to start straight away." >&2; exit 2 ;;
@@ -67,8 +84,27 @@ else
   url="file://$(urlencode_path "${here}/app/stopwatch.html")"
 fi
 
-if (( autostart )); then
-  url+="?autostart=1"
+# --title-lead is remembered for later runs, in the XDG config folder
+# (https://specifications.freedesktop.org/basedir-spec/latest/). A saving or
+# reading problem only costs the remembered value, so it's a warning, not an error.
+lead_file="${XDG_CONFIG_HOME:-$HOME/.config}/stopwatch/title-lead"
+if (( save_lead )); then
+  { mkdir -p "${lead_file%/*}" && echo "$title_lead" > "$lead_file"; } 2>/dev/null ||
+    echo "stopwatch: sorry, I couldn't save --title-lead in $lead_file, so I'll use it this time only; please check that folder is writable." >&2
+elif [[ -f $lead_file ]]; then
+  saved=$(< "$lead_file") || saved=''
+  if [[ $saved =~ ^[0-9]+$ ]] && (( 10#$saved <= 1000 )); then
+    title_lead=$((10#$saved))
+  else
+    echo "stopwatch: sorry, $lead_file should hold a whole number of milliseconds from 0 to 1000, so I've ignored it; please run with --title-lead MS to replace it, or delete it." >&2
+  fi
+fi
+
+params=()
+(( autostart )) && params+=("autostart=1")
+[[ -n $title_lead ]] && params+=("titlelead=${title_lead}")
+if (( ${#params[@]} )); then
+  url+="?$(IFS='&'; echo "${params[*]}")"
 fi
 
 browser=${STOPWATCH_BROWSER:-}

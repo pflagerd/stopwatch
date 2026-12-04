@@ -109,7 +109,7 @@ The manifest declares one shortcut, **"Start now"**, which opens the stopwatch a
 | Fullscreen | ⛶ | `F` |
 | Install as an app (shown only when possible and not yet installed) | ⤓ | |
 
-The page also accepts `?autostart=1` (`http://localhost:8775/?autostart=1`). It's removed from the address after it's applied, so a reload doesn't restart the stopwatch.
+The page also accepts `?autostart=1` (`http://localhost:8775/?autostart=1`), and `?titlelead=MS` (`./stopwatch --title-lead MS`), which sets how many milliseconds early the window title shows each new second (default 180; see below). The launcher remembers the last `--title-lead`, in `~/.config/stopwatch/title-lead`; delete that file to go back to the default. They're removed from the address after they're applied, so a reload doesn't restart the stopwatch.
 
 ## Layout
 
@@ -130,7 +130,7 @@ tests/             optional Playwright browser tests (see tests/README.md)
 
 - **Timing:** while running, the app stores `startAt`, the epoch time the stopwatch would have started at had it never been stopped, and computes `elapsed = now − startAt` on every frame. Stopping stores the elapsed time; resuming sets `startAt = now − elapsed`. It never increments a counter, so a throttled timer, a hidden window or a reload can't make it drift. The flip side: it follows the computer's clock, so if the clock is changed while the stopwatch runs, the reading jumps by the same amount (it never goes below zero). `performance.now()` would avoid that, but it restarts from zero on a reload, which would lose the time. The countdown timer makes the same choice.
 - **Rounding:** always down, as stopwatches do: it reads `00:00.99` until a full second has passed.
-- **Display updates** use `requestAnimationFrame`, which pauses while the window is hidden and resumes when it's shown; the window title (whole seconds only) is also refreshed once a second.
+- **Display updates** use `requestAnimationFrame`, which pauses while the window is hidden and resumes when it's shown; the window title (whole seconds only) is also refreshed once a second. While running, the title is set 180 ms early: Chromium passes a new title to the window about 200 ms late (its `kUIUpdateCoalescingTime`), and 180 ms is what looked best by eye on Kubuntu with KDE Plasma on Wayland. Without it, the title bar visibly lags the face.
 - **Wake Lock:** uses the [Screen Wake Lock API](https://www.w3.org/TR/screen-wake-lock/) while it runs. The browser releases the lock when the window is hidden, and the app takes it again when it becomes visible.
 - **Multiple windows:** each window is an independent stopwatch.
 - **Regenerating icons:** the PNGs were rendered from the SVGs with `rsvg-convert` from `librsvg2-bin` (librsvg 2.58), e.g. `rsvg-convert -w 512 icon.svg > icon-512.png`. Here `-w 512` sets the output width in pixels (height follows the aspect ratio); see `rsvg-convert --help`. The SVGs give the arc's dash lengths in user units rather than with `pathLength`, because this librsvg ignored `pathLength` when I tried it. Bump `VERSION` in `sw.js` after changing them.

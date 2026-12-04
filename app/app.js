@@ -234,6 +234,20 @@ let lastFrac = '';
 let lastStatus = '';
 let lastTitle = '';
 
+// Chromium doesn't pass a new document.title to the window straight away: it
+// collects UI changes and applies them on a timer, kUIUpdateCoalescingTime =
+// 200 ms, started by the first change (BrowserUiController::ScheduleUIUpdate ->
+// ProcessPendingUIUpdates -> UpdateTitleBar), so the title bar shows each new
+// second about 200 ms after the face does. Setting the title that much early
+// cancels it out.
+// https://github.com/chromium/chromium/blob/6e455767e57026f689339ebed30c559783b9c1e0/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc#L37
+// Tuned by eye on the owner's desktop (Kubuntu, KDE Plasma on Wayland, snap
+// Chromium): 180 ms looked best, a little less than the 200 ms timer. I guess
+// that's because the face also reaches the screen a frame or so after the page
+// draws it (unmeasured). ?titlelead=MS (./stopwatch --title-lead MS, which the
+// launcher remembers) overrides it, since other screens and window managers may differ.
+let TITLE_LEAD_MS = 180;
+
 function render(now = Date.now()) {
   const e = elapsedAt(now);
 
@@ -282,7 +296,10 @@ function render(now = Date.now()) {
   el.face.classList.toggle('stopped', state.status === 'stopped');
 
   // Whole seconds only in the title, so the window title doesn't flicker 100 times a second.
-  const title = state.status === 'idle' ? 'Stopwatch' : `${t.whole} · Stopwatch`;
+  // While running, the title is set TITLE_LEAD_MS early, because Chromium shows a
+  // new title about that much late (see TITLE_LEAD_MS); stopped, it shows the exact time.
+  const title = state.status === 'idle' ? 'Stopwatch'
+    : `${state.status === 'running' ? formatClock(e + TITLE_LEAD_MS).whole : t.whole} · Stopwatch`;
   if (title !== lastTitle) { document.title = title; lastTitle = title; }
 }
 
@@ -529,8 +546,11 @@ function bindEvents() {
 
 function applyUrlParams() {
   const params = new URLSearchParams(location.search);
-  if (!params.has('autostart')) return;
-  if (['1', 'true', 'yes', ''].includes(params.get('autostart'))) { reset(); start(); }
+  if (!params.has('autostart') && !params.has('titlelead')) return;
+  // A whole number of ms from 0 to 1000; anything else keeps the default.
+  const lead = Number(params.get('titlelead'));
+  if (params.has('titlelead') && Number.isInteger(lead) && lead >= 0 && lead <= 1000) TITLE_LEAD_MS = lead;
+  if (params.has('autostart') && ['1', 'true', 'yes', ''].includes(params.get('autostart'))) { reset(); start(); }
   // Strip the params so a reload doesn't restart the stopwatch.
   history.replaceState(null, '', location.pathname);
 }
