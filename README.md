@@ -19,6 +19,7 @@ It is built on the design and look of [countdown-timer](https://github.com/pflag
 - **Just the clock; controls on hover**, as in the countdown timer:
   - **Showing the controls:** they appear over the bottom of the clock while the pointer is over it, or when `Tab` moves keyboard focus into them. They fade out about 0.3 s after the pointer leaves.
   - **Clicking:** a click anywhere else in the window starts or stops the stopwatch. A click on a control, or in the gaps between controls, never does.
+  - **Double-clicking the clock face** stops the stopwatch and resets it to `READY 00:00.00`, whether it was running, stopped or at zero. The face is the round dial, readout included; outside it (the window's margins and corners) a double-click is just two clicks. Single clicks still start and stop at once, without waiting to see whether a second click follows, so the first click of a double-click briefly takes effect before the reset. One consequence: two clicks on the face within your desktop's double-click time count as a double-click, i.e. a reset.
   - **What they are:** icon buttons ▶/❚❚ start/stop, ⟲ reset to zero, ⛶ fullscreen, each with a tooltip naming its keyboard shortcut.
   - **Install button (⤓), only when it applies:** as in the countdown timer, it appears to the right of the fullscreen button when the browser reports that the page can be installed and isn't installed yet.
 - **Locked down like a kiosk**, exactly as the countdown timer: the right-click menu, dragging, and browser shortcuts such as `Ctrl+S`, `Ctrl+P`, `F5`/`Ctrl+R`, zoom, `Ctrl+F` and `F12` are cancelled. `Tab`/`Shift+Tab` and `Enter` on a focused button still work. Shortcuts the window manager handles first (e.g. `Alt+F4`) can't be blocked by a web page.
@@ -102,7 +103,7 @@ The manifest declares one shortcut, **"Start now"**, which opens the stopwatch a
 | Action | Mouse | Keyboard |
 |---|---|---|
 | Start / stop / resume | click anywhere outside the controls, or ▶ / ❚❚ | `Space` (or `Enter` when no button has focus) |
-| Reset to zero (also stops it) | ⟲ | `R` / `Esc` |
+| Reset to zero (also stops it) | ⟲, or double-click the clock face | `R` / `Esc` |
 | Show the controls | hover over the clock | `Tab` |
 | Fullscreen | ⛶ | `F` |
 | Install as an app (shown only when possible and not yet installed) | ⤓ | |

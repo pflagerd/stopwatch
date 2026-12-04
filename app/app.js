@@ -385,6 +385,37 @@ function lockDownBrowserDefaults() {
   }, { capture: true });
 }
 
+/*
+ * Double-click on the clock face stops the stopwatch and resets it to zero.
+ *
+ * A double-click reaches the page as three events: click (detail 1), click
+ * (detail 2), dblclick. "detail" is the click count; see the UI Events spec,
+ * https://w3c.github.io/uievents/#event-type-dblclick and
+ * https://w3c.github.io/uievents/#events-mouseevent-event-order
+ *
+ * Single clicks keep toggling at once. Waiting to see whether a second click
+ * follows would delay every start and stop by the desktop's double-click time
+ * (often around half a second), which is wrong for a stopwatch. So:
+ *   - the first click of a double-click toggles, as any click does;
+ *   - the second click (detail 2, and any later ones) is ignored on the face,
+ *     so the pair doesn't toggle the stopwatch back again;
+ *   - the dblclick resets, which also stops it.
+ * Whatever the first click did, the result is READY 00:00.00. The cost is a
+ * brief flash of the first click's effect, and that two clicks on the face
+ * within the double-click time count as a double-click, i.e. a reset.
+ *
+ * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not
+ * its square box, so the window's corners and margins keep plain single
+ * clicks. The readout in the middle is part of the face.
+ */
+const DISC_R = 98 / 200;   // disc radius as a fraction of the SVG's width
+function onFace(e) {
+  const r = el.face.querySelector('svg').getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2);
+  const dy = e.clientY - (r.top + r.height / 2);
+  return Math.hypot(dx, dy) <= r.width * DISC_R;
+}
+
 function bindEvents() {
   // Mouse clicks shouldn't leave focus on a button (Space would re-trigger it).
   for (const btn of document.querySelectorAll('.controls button')) {
@@ -394,8 +425,16 @@ function bindEvents() {
   // Click to start / stop: anywhere in the window except the controls overlay,
   // which is only as big as the controls it holds (gaps included), so a click
   // meant for a control never starts or stops the stopwatch.
+  // On the clock face, only the first click of a double-click toggles; the
+  // second one is left to the double-click below (see onFace()).
   document.addEventListener('click', (e) => {
-    if (e.button === 0 && !e.target.closest('#controls')) toggle();
+    if (e.button !== 0 || e.target.closest('#controls')) return;
+    if (e.detail > 1 && onFace(e)) return;
+    toggle();
+  });
+  // Double-click on the clock face: stop and reset to zero (reset() also stops).
+  document.addEventListener('dblclick', (e) => {
+    if (e.button === 0 && !e.target.closest('#controls') && onFace(e)) reset();
   });
   el.startBtn.addEventListener('click', toggle);
   el.resetBtn.addEventListener('click', reset);
