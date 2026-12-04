@@ -46,6 +46,14 @@ try {
 
   r = run(['--start', '--title-lead', '0300']);
   t.check('--title-lead 0300: ?autostart=1&titlelead=300', r.code === 0 && has(r, `--app=${fileURL}?autostart=1&titlelead=300`), r.browserArgs[0]);
+  r = run(['--start']);
+  t.check('--title-lead is remembered: the next plain run passes titlelead=300', has(r, `--app=${fileURL}?autostart=1&titlelead=300`), r.browserArgs[0]);
+  r = run([], { XDG_CONFIG_HOME: path.join(tmp, 'xdg') });
+  t.check('...kept under $XDG_CONFIG_HOME, so another config folder has none', has(r, `--app=${fileURL}`), r.browserArgs[0]);
+  const leadFile = path.join(home, '.config', 'stopwatch', 'title-lead');
+  fs.writeFileSync(leadFile, 'soon\n'); r = run([]);
+  t.check('a bad remembered value: ignored with a polite warning', r.code === 0 && has(r, `--app=${fileURL}`) && /^stopwatch: sorry, .*title-lead should hold a whole number/.test(r.out), r.out.split('\n')[0]);
+  fs.unlinkSync(leadFile);   // the later checks expect no remembered value
   r = run(['--title-lead', '1001']);
   t.check('--title-lead 1001: exit 2 with a polite message', r.code === 2 && /^stopwatch: sorry, --title-lead needs a whole number/.test(r.out), r.out.split('\n')[0]);
 

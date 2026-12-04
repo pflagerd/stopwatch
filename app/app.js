@@ -241,11 +241,12 @@ let lastTitle = '';
 // second about 200 ms after the face does. Setting the title that much early
 // cancels it out.
 // https://github.com/chromium/chromium/blob/6e455767e57026f689339ebed30c559783b9c1e0/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc#L37
-// With 200 ms the owner still saw a small lag, which I guess is Chromium and the
-// window manager (KWin) each redrawing the title bar on their next frame; that
-// part is unmeasured, so the default adds 50 ms for it, and ?titlelead=MS
-// (./stopwatch --title-lead MS) overrides it for one window, to tune it by eye.
-let TITLE_LEAD_MS = 250;
+// Tuned by eye on the owner's desktop (Kubuntu, KDE Plasma on Wayland, snap
+// Chromium): 180 ms looked best, a little less than the 200 ms timer. I guess
+// that's because the face also reaches the screen a frame or so after the page
+// draws it (unmeasured). ?titlelead=MS (./stopwatch --title-lead MS, which the
+// launcher remembers) overrides it, since other screens and window managers may differ.
+let TITLE_LEAD_MS = 180;
 
 function render(now = Date.now()) {
   const e = elapsedAt(now);
