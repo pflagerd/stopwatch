@@ -116,9 +116,10 @@ function releaseWakeLock() { wakeLock?.release().catch(() => {}); wakeLock = nul
 
 /* ------------------------------------------------------------ state machine */
 
-function start() {
+/** now: when it started. A start click on the clock face is acted on late
+ *  (see pendingStart), but counts from the moment of the click. */
+function start(now = Date.now()) {
   if (state.status === 'running') return;
-  const now = Date.now();
   // Resuming carries on from the elapsed time: pretend it started that long ago.
   state.startAt = now - state.elapsed;
   if (!state.firstStartAt) state.firstStartAt = now;
@@ -136,12 +137,14 @@ function stop() {
 }
 
 function toggle() {
+  commitPendingStart();   // a start click still waiting counts as having started
   if (state.status === 'running') stop();
   else start();
 }
 
 /** Back to zero. Also stops it if it's running, like the countdown timer's reset. */
 function reset() {
+  cancelPendingStart();
   releaseWakeLock();
   state.status = 'idle';
   state.elapsed = 0;
@@ -395,28 +398,51 @@ function lockDownBrowserDefaults() {
  * (detail 2), dblclick. "detail" is the click count; see the UI Events spec,
  * https://w3c.github.io/uievents/#event-type-dblclick and
  * https://w3c.github.io/uievents/#events-mouseevent-event-order
+ * When the first click arrives, the page can't know whether a second one will
+ * follow. So, for clicks on the face:
+ *   - Running: the click stops it at once (a stop must be exact). The second
+ *     click of a double-click is ignored and there's no reset.
+ *   - Not running: the click that would start it is held for START_WAIT_MS
+ *     (pendingStart). If a second click comes in that time, it was a
+ *     double-click: the start is dropped and the dblclick resets, so the
+ *     stopwatch never visibly starts. Otherwise it starts, counted from the
+ *     moment of the click, so the measured time is exact; the display just
+ *     begins moving START_WAIT_MS later (with a small jump).
+ * Clicks outside the face, the ⏯ button and the keyboard are never delayed.
  *
- * Single clicks keep toggling at once. Waiting to see whether a second click
- * follows would delay every start and stop by the desktop's double-click time
- * (often around half a second), which is wrong for a stopwatch. So:
- *   - the first click of a double-click toggles, as any click does, and we
- *     note what the state was just before it (firstClickStatus);
- *   - the second click (detail 2, and any later ones) is ignored on the face,
- *     so the pair doesn't toggle the stopwatch back again;
- *   - the dblclick resets, only if it wasn't running before the first click.
- * Stopped: the first click resumes it for a moment (until the second click,
- * typically well under half a second), then the dblclick resets it to READY
- * 00:00.00. Running: the first click stops it, at that click's time; the
- * second is ignored and there's no reset, so nothing is lost. The flip side:
- * two clicks on the face within the double-click time count as a
- * double-click, not as stop-then-start.
+ * START_WAIT_MS is a guess at the desktop's double-click time, which a web
+ * page can't read. KDE's default is 400 ms, I believe ("DoubleClickInterval" in
+ * kdeglobals), and Chromium's own fallback is 500 ms, I believe. If the
+ * desktop's time is longer, a slow double-click still works: its start is
+ * already showing for a moment, and the dblclick resets it anyway. If it's
+ * shorter, two separate clicks inside START_WAIT_MS count as start then stop,
+ * timed from each click.
  *
  * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not
  * its square box, so the window's corners and margins keep plain single
  * clicks. The readout in the middle is part of the face.
  */
-const DISC_R = 98 / 200;   // disc radius as a fraction of the SVG's width
+const DISC_R = 98 / 200;      // disc radius as a fraction of the SVG's width
+const START_WAIT_MS = 500;
 let firstClickStatus = 'idle';   // state just before the latest first click (detail <= 1)
+let pendingStart = null;         // { at: click time (epoch ms), timer } while a start click is held
+
+function holdStart() {
+  const at = Date.now();
+  pendingStart = { at, timer: setTimeout(() => { pendingStart = null; start(at); }, START_WAIT_MS) };
+}
+function cancelPendingStart() {
+  if (!pendingStart) return;
+  clearTimeout(pendingStart.timer);
+  pendingStart = null;
+}
+function commitPendingStart() {
+  if (!pendingStart) return;
+  const { at } = pendingStart;
+  cancelPendingStart();
+  start(at);
+}
+
 function onFace(e) {
   const r = el.face.querySelector('svg').getBoundingClientRect();
   const dx = e.clientX - (r.left + r.width / 2);
@@ -433,18 +459,24 @@ function bindEvents() {
   // Click to start / stop: anywhere in the window except the controls overlay,
   // which is only as big as the controls it holds (gaps included), so a click
   // meant for a control never starts or stops the stopwatch.
-  // On the clock face, only the first click of a double-click toggles; the
-  // second one is left to the double-click below (see onFace()).
+  // On the clock face a start click is held briefly, and the second click of
+  // a double-click is left to the dblclick handler (see the notes above onFace()).
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.target.closest('#controls')) return;
-    if (e.detail > 1 && onFace(e)) return;
-    firstClickStatus = state.status;   // before toggle() changes it; read by dblclick
-    toggle();
+    const face = onFace(e);
+    if (face && e.detail > 1) { cancelPendingStart(); return; }
+    // A held start followed by a click that isn't a double-click (slower than
+    // the desktop's double-click time): start then stop, each at its own time.
+    if (pendingStart) { toggle(); return; }
+    firstClickStatus = state.status;   // read by the dblclick handler
+    if (face && state.status !== 'running') holdStart();
+    else toggle();
   });
   // Double-click on the clock face: reset to zero, unless the stopwatch was
   // running when the double-click began (then its first click has stopped it).
   document.addEventListener('dblclick', (e) => {
     if (e.button !== 0 || e.target.closest('#controls') || !onFace(e)) return;
+    cancelPendingStart();
     if (firstClickStatus !== 'running') reset();
   });
   el.startBtn.addEventListener('click', toggle);

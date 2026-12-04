@@ -85,7 +85,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('overlay: controls shown and clickable while hovering the clock', c.opacity === '1' && c.startHit, JSON.stringify(c));
       await p.click('#resetBtn'); v = await view(p);
       t.check('overlay: clicking a control does not also start the stopwatch', v.status === 'ready', v.status);
-      await p.mouse.click(210, 120); await sleep(300); v = await view(p);
+      await p.mouse.click(210, 120); await sleep(800); v = await view(p);   // a start click on the face is held 0.5 s
       t.check('overlay: clicking the clock (outside the controls) starts the stopwatch', v.status.startsWith('started'), v.status);
       await p.keyboard.press('r');
       // The overlay is only as big as the controls: its width equals its widest row.
@@ -127,6 +127,25 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('...and a second double-click, now that it is stopped, resets to zero', zero(v), JSON.stringify(v));
       await p.keyboard.press('Space'); await sleep(1200); await p.keyboard.press('Space'); await p.mouse.dblclick(fc.x, fc.y); await sleep(1100); v = await view(p);
       t.check('double-click on the face while stopped resets to zero (and does not resume it)', zero(v), JSON.stringify(v));
+      {
+        // While stopped, a double-click must never show the stopwatch running, even for a moment:
+        // record every status text shown during it.
+        await p.keyboard.press('Space'); await sleep(900); await p.keyboard.press('Space');
+        await p.evaluate(() => {
+          window.__seen = [];
+          new MutationObserver(() => window.__seen.push(document.getElementById('status').textContent))
+            .observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true });
+        });
+        await p.mouse.dblclick(fc.x, fc.y); await sleep(900);
+        const seen = await p.evaluate(() => window.__seen); v = await view(p);
+        t.check('double-click while stopped never shows it running before the reset', zero(v) && !seen.some((x) => x.startsWith('started')), JSON.stringify(seen));
+      }
+      // A lone click on the face starts it 0.5 s late on screen, but timed from the click.
+      await p.mouse.click(fc.x, fc.y); await sleep(250); v = await view(p);
+      t.check('a start click on the face is held for a moment (no start yet at 0.25 s)', v.status === 'ready', v.status);
+      await sleep(1250); v = await view(p);
+      t.check('...then it runs, timed from the click (about 1.5 s after it)', v.status.startsWith('started') && secs(v.digits) >= 1.4 && secs(v.digits) < 1.9, v.digits);
+      await p.keyboard.press('r');
       await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space'); await p.mouse.dblclick(210, 210); await sleep(300); v = await view(p);
       t.check('double-click on the readout (part of the face) also resets', zero(v), JSON.stringify(v));
       await p.mouse.dblclick(fc.cornerX, fc.cornerY); await sleep(300); v = await view(p);
