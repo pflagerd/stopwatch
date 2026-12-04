@@ -12,7 +12,7 @@
  * all the files afresh.
  */
 
-const VERSION = 'v3';   // v3: double-click resets only when not running; start clicks on the face are held 0.5 s
+const VERSION = 'v3';   // v3: double-click resets only when stopped part-way; at zero it starts then stops; resume clicks on the face are held 0.5 s
 const CACHE = `stopwatch-${VERSION}`;
 // The page itself is precached by name, not as './', so that installing the
 // service worker doesn't depend on the web server mapping '/' to stopwatch.html.

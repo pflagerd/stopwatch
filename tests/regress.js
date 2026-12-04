@@ -85,7 +85,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('overlay: controls shown and clickable while hovering the clock', c.opacity === '1' && c.startHit, JSON.stringify(c));
       await p.click('#resetBtn'); v = await view(p);
       t.check('overlay: clicking a control does not also start the stopwatch', v.status === 'ready', v.status);
-      await p.mouse.click(210, 120); await sleep(800); v = await view(p);   // a start click on the face is held 0.5 s
+      await p.mouse.click(210, 120); await sleep(300); v = await view(p);
       t.check('overlay: clicking the clock (outside the controls) starts the stopwatch', v.status.startsWith('started'), v.status);
       await p.keyboard.press('r');
       // The overlay is only as big as the controls: its width equals its widest row.
@@ -111,8 +111,8 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('double-click: in the window margin it is two clicks, not a reset', v.status === 'stopped', v.status);
       await p.keyboard.press('r'); await p.setViewportSize({ width: 420, height: 420 }); await sleep(200);
 
-      // --- double-click on the clock face: reset to zero when it isn't running;
-      //     on a running stopwatch it only stops it (no reset).
+      // --- double-click on the clock face: reset to zero when stopped part-way;
+      //     on a running stopwatch it only stops it, at zero it starts and stops it.
       //     Playwright's dblclick sends click (detail 1), click (detail 2), dblclick.
       const fc = await p.evaluate(() => {
         const r = document.querySelector('#face svg').getBoundingClientRect();
@@ -120,7 +120,8 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       });
       const zero = (v) => v.status === 'ready' && v.digits === '00:00.00' && v.title === 'Stopwatch';
       await p.mouse.dblclick(fc.x, fc.y); await sleep(300); v = await view(p);
-      t.check('double-click on the face at zero leaves it at READY 00:00.00', zero(v), JSON.stringify(v));
+      t.check('double-click on the face at zero starts it and the second click stops it (no reset)', v.status === 'stopped' && secs(v.digits) < 0.3, JSON.stringify(v));
+      await p.keyboard.press('r');
       await p.keyboard.press('Space'); await sleep(1200); await p.mouse.dblclick(fc.x, fc.y); const held2 = (await view(p)).digits; await sleep(1100); v = await view(p);
       t.check('double-click on the face while running only stops it (no reset, the time holds)', v.status === 'stopped' && v.digits === held2 && secs(v.digits) >= 1, JSON.stringify(v));
       await p.mouse.dblclick(fc.x, fc.y); await sleep(1100); v = await view(p);
@@ -140,11 +141,16 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
         const seen = await p.evaluate(() => window.__seen); v = await view(p);
         t.check('double-click while stopped never shows it running before the reset', zero(v) && !seen.some((x) => x.startsWith('started')), JSON.stringify(seen));
       }
-      // A lone click on the face starts it 0.5 s late on screen, but timed from the click.
-      await p.mouse.click(fc.x, fc.y); await sleep(250); v = await view(p);
-      t.check('a start click on the face is held for a moment (no start yet at 0.25 s)', v.status === 'ready', v.status);
+      // From zero a click on the face starts it at once.
+      await p.mouse.click(fc.x, fc.y); await sleep(150); v = await view(p);
+      t.check('a click on the face at zero starts it at once', v.status.startsWith('started'), v.status);
+      await sleep(450); await p.mouse.click(fc.x, fc.y); await sleep(100); v = await view(p);
+      t.check('a click on the face while running stops it at once', v.status === 'stopped', v.status);
+      // A click that would resume a stopwatch stopped part-way is held 0.5 s, but timed from the click.
+      await p.mouse.click(fc.x, fc.y); const held3 = secs((await view(p)).digits); await sleep(250); v = await view(p);
+      t.check('a resume click on the face is held for a moment (still stopped at 0.25 s)', v.status === 'stopped', v.status);
       await sleep(1250); v = await view(p);
-      t.check('...then it runs, timed from the click (about 1.5 s after it)', v.status.startsWith('started') && secs(v.digits) >= 1.4 && secs(v.digits) < 1.9, v.digits);
+      t.check('...then it runs, timed from the click (about 1.5 s after it)', v.status.startsWith('started') && secs(v.digits) - held3 >= 1.4 && secs(v.digits) - held3 < 1.9, `${held3} -> ${v.digits}`);
       await p.keyboard.press('r');
       await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space'); await p.mouse.dblclick(210, 210); await sleep(300); v = await view(p);
       t.check('double-click on the readout (part of the face) also resets', zero(v), JSON.stringify(v));

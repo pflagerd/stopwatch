@@ -390,9 +390,9 @@ function lockDownBrowserDefaults() {
 
 /*
  * Double-click on the clock face resets the stopwatch to zero, but only when
- * it isn't running (stopped part-way, or already at zero). On a running
- * stopwatch a double-click just stops it, so a stray double-click can't wipe
- * out a time that is still being measured; a second double-click then resets.
+ * it is stopped part-way. On a running stopwatch a double-click just stops it,
+ * so a stray double-click can't wipe out a time that is still being measured;
+ * a second double-click then resets. At zero it starts it and stops it again.
  *
  * A double-click reaches the page as three events: click (detail 1), click
  * (detail 2), dblclick. "detail" is the click count; see the UI Events spec,
@@ -400,9 +400,14 @@ function lockDownBrowserDefaults() {
  * https://w3c.github.io/uievents/#events-mouseevent-event-order
  * When the first click arrives, the page can't know whether a second one will
  * follow. So, for clicks on the face:
+ *   - At zero (READY): the click starts it at once; the owner's rule is that
+ *     a first start is immediate. The second click of a double-click stops it
+ *     again, as any second click would; there's no reset.
  *   - Running: the click stops it at once (a stop must be exact). The second
- *     click of a double-click is ignored and there's no reset.
- *   - Not running: the click that would start it is held for START_WAIT_MS
+ *     click of a double-click is ignored (it stays stopped) and there's no
+ *     reset: the owner's rule is that a double-click on a running stopwatch
+ *     only stops it.
+ *   - Stopped part-way: the click that would resume it is held for START_WAIT_MS
  *     (pendingStart). If a second click comes in that time, it was a
  *     double-click: the start is dropped and the dblclick resets, so the
  *     stopwatch never visibly starts. Otherwise it starts, counted from the
@@ -464,20 +469,27 @@ function bindEvents() {
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.target.closest('#controls')) return;
     const face = onFace(e);
-    if (face && e.detail > 1) { cancelPendingStart(); return; }
+    if (face && e.detail > 1) {
+      // Second click of a double-click. A held resume is dropped (the dblclick
+      // resets); a stopwatch the first click started from zero is stopped again;
+      // one the first click stopped stays stopped.
+      if (pendingStart) cancelPendingStart();
+      else if (state.status === 'running') toggle();
+      return;
+    }
     // A held start followed by a click that isn't a double-click (slower than
     // the desktop's double-click time): start then stop, each at its own time.
     if (pendingStart) { toggle(); return; }
     firstClickStatus = state.status;   // read by the dblclick handler
-    if (face && state.status !== 'running') holdStart();
+    if (face && state.status === 'stopped') holdStart();
     else toggle();
   });
-  // Double-click on the clock face: reset to zero, unless the stopwatch was
-  // running when the double-click began (then its first click has stopped it).
+  // Double-click on the clock face: reset to zero, but only if the stopwatch
+  // was stopped part-way when the double-click began.
   document.addEventListener('dblclick', (e) => {
     if (e.button !== 0 || e.target.closest('#controls') || !onFace(e)) return;
     cancelPendingStart();
-    if (firstClickStatus !== 'running') reset();
+    if (firstClickStatus === 'stopped') reset();
   });
   el.startBtn.addEventListener('click', toggle);
   el.resetBtn.addEventListener('click', reset);
