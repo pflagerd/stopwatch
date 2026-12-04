@@ -111,7 +111,8 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('double-click: in the window margin it is two clicks, not a reset', v.status === 'stopped', v.status);
       await p.keyboard.press('r'); await p.setViewportSize({ width: 420, height: 420 }); await sleep(200);
 
-      // --- double-click on the clock face: stop and reset to zero, from any state.
+      // --- double-click on the clock face: reset to zero when it isn't running;
+      //     on a running stopwatch it only stops it (no reset).
       //     Playwright's dblclick sends click (detail 1), click (detail 2), dblclick.
       const fc = await p.evaluate(() => {
         const r = document.querySelector('#face svg').getBoundingClientRect();
@@ -120,11 +121,13 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       const zero = (v) => v.status === 'ready' && v.digits === '00:00.00' && v.title === 'Stopwatch';
       await p.mouse.dblclick(fc.x, fc.y); await sleep(300); v = await view(p);
       t.check('double-click on the face at zero leaves it at READY 00:00.00', zero(v), JSON.stringify(v));
-      await p.keyboard.press('Space'); await sleep(1200); await p.mouse.dblclick(fc.x, fc.y); await sleep(1100); v = await view(p);
-      t.check('double-click on the face while running stops it and resets to zero', zero(v), JSON.stringify(v));
+      await p.keyboard.press('Space'); await sleep(1200); await p.mouse.dblclick(fc.x, fc.y); const held2 = (await view(p)).digits; await sleep(1100); v = await view(p);
+      t.check('double-click on the face while running only stops it (no reset, the time holds)', v.status === 'stopped' && v.digits === held2 && secs(v.digits) >= 1, JSON.stringify(v));
+      await p.mouse.dblclick(fc.x, fc.y); await sleep(1100); v = await view(p);
+      t.check('...and a second double-click, now that it is stopped, resets to zero', zero(v), JSON.stringify(v));
       await p.keyboard.press('Space'); await sleep(1200); await p.keyboard.press('Space'); await p.mouse.dblclick(fc.x, fc.y); await sleep(1100); v = await view(p);
       t.check('double-click on the face while stopped resets to zero (and does not resume it)', zero(v), JSON.stringify(v));
-      await p.keyboard.press('Space'); await sleep(600); await p.mouse.dblclick(210, 210); await sleep(300); v = await view(p);
+      await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space'); await p.mouse.dblclick(210, 210); await sleep(300); v = await view(p);
       t.check('double-click on the readout (part of the face) also resets', zero(v), JSON.stringify(v));
       await p.mouse.dblclick(fc.cornerX, fc.cornerY); await sleep(300); v = await view(p);
       t.check('double-click in the face box corner, outside the disc, is two clicks', v.status === 'stopped', v.status);

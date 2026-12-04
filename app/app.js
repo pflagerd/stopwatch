@@ -386,7 +386,10 @@ function lockDownBrowserDefaults() {
 }
 
 /*
- * Double-click on the clock face stops the stopwatch and resets it to zero.
+ * Double-click on the clock face resets the stopwatch to zero, but only when
+ * it isn't running (stopped part-way, or already at zero). On a running
+ * stopwatch a double-click just stops it, so a stray double-click can't wipe
+ * out a time that is still being measured; a second double-click then resets.
  *
  * A double-click reaches the page as three events: click (detail 1), click
  * (detail 2), dblclick. "detail" is the click count; see the UI Events spec,
@@ -396,19 +399,24 @@ function lockDownBrowserDefaults() {
  * Single clicks keep toggling at once. Waiting to see whether a second click
  * follows would delay every start and stop by the desktop's double-click time
  * (often around half a second), which is wrong for a stopwatch. So:
- *   - the first click of a double-click toggles, as any click does;
+ *   - the first click of a double-click toggles, as any click does, and we
+ *     note what the state was just before it (firstClickStatus);
  *   - the second click (detail 2, and any later ones) is ignored on the face,
  *     so the pair doesn't toggle the stopwatch back again;
- *   - the dblclick resets, which also stops it.
- * Whatever the first click did, the result is READY 00:00.00. The cost is a
- * brief flash of the first click's effect, and that two clicks on the face
- * within the double-click time count as a double-click, i.e. a reset.
+ *   - the dblclick resets, only if it wasn't running before the first click.
+ * Stopped: the first click resumes it for a moment (until the second click,
+ * typically well under half a second), then the dblclick resets it to READY
+ * 00:00.00. Running: the first click stops it, at that click's time; the
+ * second is ignored and there's no reset, so nothing is lost. The flip side:
+ * two clicks on the face within the double-click time count as a
+ * double-click, not as stop-then-start.
  *
  * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not
  * its square box, so the window's corners and margins keep plain single
  * clicks. The readout in the middle is part of the face.
  */
 const DISC_R = 98 / 200;   // disc radius as a fraction of the SVG's width
+let firstClickStatus = 'idle';   // state just before the latest first click (detail <= 1)
 function onFace(e) {
   const r = el.face.querySelector('svg').getBoundingClientRect();
   const dx = e.clientX - (r.left + r.width / 2);
@@ -430,11 +438,14 @@ function bindEvents() {
   document.addEventListener('click', (e) => {
     if (e.button !== 0 || e.target.closest('#controls')) return;
     if (e.detail > 1 && onFace(e)) return;
+    firstClickStatus = state.status;   // before toggle() changes it; read by dblclick
     toggle();
   });
-  // Double-click on the clock face: stop and reset to zero (reset() also stops).
+  // Double-click on the clock face: reset to zero, unless the stopwatch was
+  // running when the double-click began (then its first click has stopped it).
   document.addEventListener('dblclick', (e) => {
-    if (e.button === 0 && !e.target.closest('#controls') && onFace(e)) reset();
+    if (e.button !== 0 || e.target.closest('#controls') || !onFace(e)) return;
+    if (firstClickStatus !== 'running') reset();
   });
   el.startBtn.addEventListener('click', toggle);
   el.resetBtn.addEventListener('click', reset);
