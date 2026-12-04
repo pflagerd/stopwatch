@@ -12,7 +12,7 @@
  * all the files afresh.
  */
 
-const VERSION = 'v2';   // v2: double-click the face to reset
+const VERSION = 'v3';   // v3: right-click on the face = the reset button; a reset while running flies back to zero and keeps running
 const CACHE = `stopwatch-${VERSION}`;
 // The page itself is precached by name, not as './', so that installing the
 // service worker doesn't depend on the web server mapping '/' to stopwatch.html.

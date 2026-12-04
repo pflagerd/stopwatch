@@ -140,8 +140,20 @@ function toggle() {
   else start();
 }
 
-/** Back to zero. Also stops it if it's running, like the countdown timer's reset. */
+/** Back to zero. While running it's a "flyback" reset, as on the owner's own
+ *  stopwatches: the time jumps to zero and keeps running, so a new interval
+ *  starts at once (STARTED shows the time of the reset). Otherwise it goes back
+ *  to READY 00:00.00 and stays stopped. The ⟲ button, a right-click on the
+ *  face, R and Esc all call this. */
 function reset() {
+  if (state.status === 'running') {
+    const now = Date.now();
+    state.elapsed = 0;
+    state.startAt = now;
+    state.firstStartAt = now;
+    changed();
+    return;
+  }
   releaseWakeLock();
   state.status = 'idle';
   state.elapsed = 0;
@@ -386,29 +398,37 @@ function lockDownBrowserDefaults() {
 }
 
 /*
- * Double-click on the clock face stops the stopwatch and resets it to zero.
+ * Right-click on the clock face is the ⟲ button: it calls the same reset(), so
+ * the two can't differ (the owner's rule). R and Esc do the same. See reset():
+ * while running it flies back to zero and keeps running; otherwise it goes back
+ * to READY 00:00.00.
  *
- * A double-click reaches the page as three events: click (detail 1), click
- * (detail 2), dblclick. "detail" is the click count; see the UI Events spec,
- * https://w3c.github.io/uievents/#event-type-dblclick and
- * https://w3c.github.io/uievents/#events-mouseevent-event-order
+ * Why right-click and not double-click: a browser delivers a double-click's
+ * first click before it can know a second one is coming (click, click, then
+ * dblclick; https://w3c.github.io/uievents/#event-type-dblclick), so a
+ * double-click reset either delays every resume click or shows the stopwatch
+ * running for a moment first. A right-click can't be mistaken for a left click,
+ * so every left click starts or stops it at once.
  *
- * Single clicks keep toggling at once. Waiting to see whether a second click
- * follows would delay every start and stop by the desktop's double-click time
- * (often around half a second), which is wrong for a stopwatch. So:
- *   - the first click of a double-click toggles, as any click does;
- *   - the second click (detail 2, and any later ones) is ignored on the face,
- *     so the pair doesn't toggle the stopwatch back again;
- *   - the dblclick resets, which also stops it.
- * Whatever the first click did, the result is READY 00:00.00. The cost is a
- * brief flash of the first click's effect, and that two clicks on the face
- * within the double-click time count as a double-click, i.e. a reset.
+ * It listens for "contextmenu", the event for the user's context-menu gesture
+ * (https://html.spec.whatwg.org/multipage/indices.html#event-contextmenu), not
+ * for button 2: on Linux it comes on the press, and on a touch screen I believe
+ * Chromium fires it for a long press too. Its menu is already cancelled by
+ * lockDownBrowserDefaults(), so nothing else happens.
  *
- * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not
- * its square box, so the window's corners and margins keep plain single
- * clicks. The readout in the middle is part of the face.
+ * A left click counts only if the press that made it was a plain primary press
+ * with no context-menu gesture in it (pressIsClick). The UI Events spec says a
+ * right press makes no click (https://w3c.github.io/uievents/#event-type-click),
+ * but if a touchpad or a long press ever turns one into a click, this keeps it
+ * from starting or stopping the stopwatch right after a reset. I haven't seen
+ * that happen; it's a guard.
+ *
+ * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not its
+ * square box, so the window's corners and margins do nothing. The readout in the
+ * middle is part of the face.
  */
-const DISC_R = 98 / 200;   // disc radius as a fraction of the SVG's width
+const DISC_R = 98 / 200;      // disc radius as a fraction of the SVG's width
+
 function onFace(e) {
   const r = el.face.querySelector('svg').getBoundingClientRect();
   const dx = e.clientX - (r.left + r.width / 2);
@@ -425,16 +445,15 @@ function bindEvents() {
   // Click to start / stop: anywhere in the window except the controls overlay,
   // which is only as big as the controls it holds (gaps included), so a click
   // meant for a control never starts or stops the stopwatch.
-  // On the clock face, only the first click of a double-click toggles; the
-  // second one is left to the double-click below (see onFace()).
+  let pressIsClick = true;   // see the notes above onFace()
+  addEventListener('pointerdown', (e) => { pressIsClick = e.button === 0; }, { capture: true });
   document.addEventListener('click', (e) => {
-    if (e.button !== 0 || e.target.closest('#controls')) return;
-    if (e.detail > 1 && onFace(e)) return;
-    toggle();
+    if (e.button === 0 && pressIsClick && !e.target.closest('#controls')) toggle();
   });
-  // Double-click on the clock face: stop and reset to zero (reset() also stops).
-  document.addEventListener('dblclick', (e) => {
-    if (e.button === 0 && !e.target.closest('#controls') && onFace(e)) reset();
+  // Right-click on the clock face: the same as the ⟲ button (see the notes above onFace()).
+  document.addEventListener('contextmenu', (e) => {
+    pressIsClick = false;
+    if (!e.target.closest('#controls') && onFace(e)) reset();
   });
   el.startBtn.addEventListener('click', toggle);
   el.resetBtn.addEventListener('click', reset);
