@@ -30,6 +30,19 @@
   <main class="stage">
     <div class="face" id="face" role="timer" aria-label="Stopwatch">
       <svg viewBox="-100 -100 200 200" aria-hidden="true">
+        <!-- The reset pusher on the case at about 10:30 (the owner's choice), as on a
+             mechanical stopwatch. Drawn pointing up, then turned -45° to 10:30
+             (SVG's rotate() turns clockwise, so -45° is anticlockwise); drawn before the disc so
+             the disc hides the inner end of its stem. It sinks in on every reset
+             (see pressPusher() in app.js), and clicking it resets. -->
+        <g class="pusher" id="pusher" transform="rotate(-45)">
+          <g class="pusher-move" id="pusherMove">
+            <rect class="pusher-stem" x="-3.5" y="-103.5" width="7" height="8"/>
+            <rect class="pusher-cap" x="-6" y="-108" width="12" height="5.5" rx="1.6"/>
+          </g>
+          <!-- A larger, invisible target, so the small cap is easy to hit. -->
+          <rect class="pusher-hit" x="-9" y="-110" width="18" height="13"/>
+        </g>
         <circle class="disc" r="98"/>
         <g class="ticks" id="ticks"></g>
         <g class="labels" id="labels"></g>

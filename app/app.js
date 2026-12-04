@@ -27,6 +27,7 @@ const el = {
   face: $('face'), arc: $('arc'), ticks: $('ticks'), labels: $('labels'), hourLabels: $('hourLabels'),
   hourHand: $('hourHand'), minHand: $('minHand'), secHand: $('secHand'),
   digits: $('digits'), whole: $('whole'), frac: $('frac'), bar: $('bar'), barFill: $('barFill'), status: $('status'),
+  pusher: $('pusher'), pusherMove: $('pusherMove'),
   startBtn: $('startBtn'), resetBtn: $('resetBtn'), fsBtn: $('fsBtn'), installBtn: $('installBtn'),
 };
 
@@ -143,9 +144,11 @@ function toggle() {
 /** Back to zero. While running it's a "flyback" reset, as on the owner's own
  *  stopwatches: the time jumps to zero and keeps running, so a new interval
  *  starts at once (STARTED shows the time of the reset). Otherwise it goes back
- *  to READY 00:00.00 and stays stopped. The ⟲ button, a right-click on the
- *  face, R and Esc all call this. */
+ *  to READY 00:00.00 and stays stopped. The ⟲ button, the pusher on the rim, a
+ *  right-click on the face, R and Esc all call this, and the pusher is animated
+ *  for each of them. */
 function reset() {
+  pressPusher();
   if (state.status === 'running') {
     const now = Date.now();
     state.elapsed = 0;
@@ -160,6 +163,34 @@ function reset() {
   state.startAt = 0;
   state.firstStartAt = 0;
   changed();
+}
+
+/**
+ * Animate the reset pusher on the clock's rim: it sinks 4 units into the case
+ * and springs back, like a stopwatch's reset button, on every reset whatever
+ * started it (⟲, a click on the pusher, a right-click on the face, R, Esc).
+ * It uses the Web Animations API (element.animate(),
+ * https://drafts.csswg.org/web-animations-1/#dom-animatable-animate), so a new
+ * press simply restarts it. In SVG a CSS length in px is a user unit, so 4px is
+ * 4 of the dial's 200 units. With "reduce motion" set in the desktop, it doesn't
+ * move; the cap flashes the accent colour instead.
+ */
+const PUSH_DEPTH = 4;   // dial units the cap travels into the case
+function pressPusher() {
+  if (!el.pusherMove.animate) return;   // no Web Animations (very old browsers): no animation
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.pusherMove.querySelector('.pusher-cap').animate(
+      [{ fill: 'var(--accent)' }, { fill: 'var(--accent)', offset: 0.6 }, {}], { duration: 250 });
+    return;
+  }
+  el.pusherMove.animate(
+    [
+      { transform: 'translateY(0)', easing: 'ease-out' },                              // quick in
+      { transform: `translateY(${PUSH_DEPTH}px)`, offset: 0.3 },                      // a short hold
+      { transform: `translateY(${PUSH_DEPTH}px)`, offset: 0.45, easing: 'ease-out' },  // spring back
+      { transform: 'translateY(0)' },
+    ],
+    { duration: 260 });   // each easing applies to the step that starts at its keyframe
 }
 
 /* ------------------------------------------------------------------ render */
@@ -448,7 +479,9 @@ function bindEvents() {
   let pressIsClick = true;   // see the notes above onFace()
   addEventListener('pointerdown', (e) => { pressIsClick = e.button === 0; }, { capture: true });
   document.addEventListener('click', (e) => {
-    if (e.button === 0 && pressIsClick && !e.target.closest('#controls')) toggle();
+    if (e.button !== 0 || !pressIsClick || e.target.closest('#controls')) return;
+    if (e.target.closest('#pusher')) reset();   // the pusher on the rim is a reset button
+    else toggle();
   });
   // Right-click on the clock face: the same as the ⟲ button (see the notes above onFace()).
   document.addEventListener('contextmenu', (e) => {
