@@ -12,14 +12,14 @@ It is built on the design and look of [countdown-timer](https://github.com/pflag
   The hands start at the edge of the central readout instead of at a pivot in the middle, so they never cover the digits.
 - **Digital readout** in the centre of the face: `MM:SS` with hundredths in smaller digits (`03:27.45`), or `H:MM:SS.cc` from an hour on.
 - **Thin progress bar** just below the readout. It fills once a minute, in step with the sweep hand. (In the countdown timer it shows progress towards the end; a stopwatch has no end.)
-- **Status line:** `READY` at zero, `STARTED 9:02 PM` while running (the time it was first started since the last reset), `STOPPED` when stopped part-way.
+- **Status line:** `READY` at zero, `STARTED 9:02 PM` while running (the time it was started, or last reset while running), `STOPPED` when stopped part-way.
 - **Screen Wake Lock** while it runs, so the display doesn't go to sleep.
 - **Closing the app stops the stopwatch; a reload doesn't.** Its state lives in [`sessionStorage`](https://html.spec.whatwg.org/multipage/webstorage.html#the-sessionstorage-attribute), which survives a reload of the same window but is discarded when the window closes. The next launch starts at **READY 00:00.00**. Nothing is kept in `localStorage`: a stopwatch has no settings to remember.
 - **Works offline** once it's installed. The service worker serves the cached app when the local server isn't running.
 - **Just the clock; controls on hover**, as in the countdown timer:
   - **Showing the controls:** they appear over the bottom of the clock while the pointer is over it, or when `Tab` moves keyboard focus into them. They fade out about 0.3 s after the pointer leaves.
   - **Clicking:** a click anywhere else in the window starts or stops the stopwatch. A click on a control, or in the gaps between controls, never does.
-  - **Right-clicking the clock face** is the ⟲ button: it stops the stopwatch and resets it to `READY 00:00.00`, whatever it was doing. Every left click on the face starts or stops it at once; a double-click is just two clicks. The face is the round dial, readout included; a right-click outside it (the window's margins and corners) does nothing. On a touch screen I believe Chromium treats a long press as a right-click, so a long press on the face would reset it too; that's untested.
+  - **Right-clicking the clock face** is the ⟲ button, as are `R` and `Esc`. While it's running, a reset is a **flyback**: the time jumps back to zero and it keeps running. While it's stopped, a reset goes back to `READY 00:00.00` and it stays stopped. Every left click on the face starts or stops it at once; a double-click is just two clicks. The face is the round dial, readout included; a right-click outside it (the window's margins and corners) does nothing. On a touch screen I believe Chromium treats a long press as a right-click, so a long press on the face would reset it too; that's untested.
   - **What they are:** icon buttons ▶/❚❚ start/stop, ⟲ reset to zero, ⛶ fullscreen, each with a tooltip naming its keyboard shortcut.
   - **Install button (⤓), only when it applies:** as in the countdown timer, it appears to the right of the fullscreen button when the browser reports that the page can be installed and isn't installed yet.
 - **Locked down like a kiosk**, exactly as the countdown timer: the right-click menu, dragging, and browser shortcuts such as `Ctrl+S`, `Ctrl+P`, `F5`/`Ctrl+R`, zoom, `Ctrl+F` and `F12` are cancelled. `Tab`/`Shift+Tab` and `Enter` on a focused button still work. Shortcuts the window manager handles first (e.g. `Alt+F4`) can't be blocked by a web page.
@@ -103,7 +103,7 @@ The manifest declares one shortcut, **"Start now"**, which opens the stopwatch a
 | Action | Mouse | Keyboard |
 |---|---|---|
 | Start / stop / resume | click anywhere outside the controls, or ▶ / ❚❚ | `Space` (or `Enter` when no button has focus) |
-| Reset to zero (also stops it) | ⟲, or right-click the clock face | `R` / `Esc` |
+| Reset to zero (while running: flyback, it keeps running) | ⟲, or right-click the clock face | `R` / `Esc` |
 | Show the controls | hover over the clock | `Tab` |
 | Fullscreen | ⛶ | `F` |
 | Install as an app (shown only when possible and not yet installed) | ⤓ | |

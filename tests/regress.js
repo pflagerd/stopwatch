@@ -36,14 +36,29 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
     t.check('reload keeps the stopped time', v.status === 'stopped' && v.digits === held, v.digits);
     await p.keyboard.press('Space'); await sleep(1100); v = await view(p);
     const secs = (d) => { const [m, s] = d.split(':'); return Number(m) * 60 + Number(s); };
+    // Back to READY from any state: R alone only flies back to zero while running.
+    const toReady = async () => {
+      await p.keyboard.press('r');
+      if ((await view(p)).status.startsWith('started')) { await p.keyboard.press('Space'); await p.keyboard.press('r'); }
+    };
     t.check('Space resumes from the stopped time, not from zero', v.status.startsWith('started') && secs(v.digits) - secs(held) >= 1 && secs(v.digits) - secs(held) < 1.6, `${held} -> ${v.digits}`);
+    // A reset while running is a "flyback": back to zero and it keeps running.
+    const flyback = (v) => v.status.startsWith('started') && secs(v.digits) < 0.3 && v.label === 'Stop';
     await p.keyboard.press('Escape'); v = await view(p);
-    t.check('Esc resets to READY 00:00.00 and stops it', v.status === 'ready' && v.digits === '00:00.00' && v.title === 'Stopwatch', JSON.stringify(v));
-    await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('r'); v = await view(p);
-    t.check('R resets while running', v.status === 'ready' && v.digits === '00:00.00', JSON.stringify(v));
+    t.check('Esc while running flies back to zero and keeps running', flyback(v), JSON.stringify(v));
+    await sleep(600); v = await view(p);
+    t.check('...and it counts on from zero', v.status.startsWith('started') && secs(v.digits) >= 0.5 && secs(v.digits) < 1, v.digits);
+    await p.keyboard.press('r'); v = await view(p);
+    t.check('R while running flies back to zero too', flyback(v), JSON.stringify(v));
+    await sleep(300); await revealControls(p); await p.click('#resetBtn'); v = await view(p);
+    t.check('the reset button while running flies back to zero too', flyback(v), JSON.stringify(v));
+    await p.keyboard.press('Space'); await p.keyboard.press('Escape'); v = await view(p);
+    t.check('Esc while stopped resets to READY 00:00.00 and stays stopped', v.status === 'ready' && v.digits === '00:00.00' && v.title === 'Stopwatch', JSON.stringify(v));
+    await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space'); await p.keyboard.press('r'); v = await view(p);
+    t.check('R while stopped resets to READY 00:00.00', v.status === 'ready' && v.digits === '00:00.00', JSON.stringify(v));
     await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space');
     await revealControls(p); await p.click('#resetBtn'); v = await view(p);
-    t.check('the reset button sets it back to zero', v.status === 'ready' && v.digits === '00:00.00', JSON.stringify(v));
+    t.check('the reset button while stopped sets it back to READY 00:00.00', v.status === 'ready' && v.digits === '00:00.00', JSON.stringify(v));
 
     // --- hand angles (hour / minute / sweep): a stopped stopwatch is restored from
     //     sessionStorage at a known elapsed time, then the angles are read.
@@ -57,7 +72,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
     }
     await p.keyboard.press('Space'); await sleep(200); const a1 = await ang(); await sleep(2000); const a2 = await ang();
     t.check('all three hands move clockwise', a2.every((x, i) => x > a1[i]), `${a1.join('/')} -> ${a2.join('/')}`);
-    await p.keyboard.press('r');
+    await toReady();
 
     // --- closing the window stops the stopwatch; a reload doesn't
     await p.goto(URL + '?autostart=1'); await sleep(600); await p.close(); p = await open(); v = await view(p);
@@ -66,7 +81,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
     t.check('reload keeps it running', v.status.startsWith('started') && secs(v.digits) >= 1, v.digits);
     const q = await open(URL); v = await view(q);
     t.check('a second window is an independent stopwatch', v.status === 'ready', v.status); await q.close();
-    await p.keyboard.press('r');
+    await toReady();
     t.check('nothing is kept in localStorage', (await p.evaluate(() => localStorage.length)) === 0);
 
     {
@@ -87,7 +102,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('overlay: clicking a control does not also start the stopwatch', v.status === 'ready', v.status);
       await p.mouse.click(210, 120); await sleep(300); v = await view(p);
       t.check('overlay: clicking the clock (outside the controls) starts the stopwatch', v.status.startsWith('started'), v.status);
-      await p.keyboard.press('r');
+      await toReady();
       // The overlay is only as big as the controls: its width equals its widest row.
       const box = await p.evaluate(() => {
         const c = document.getElementById('controls').getBoundingClientRect();
@@ -106,7 +121,7 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('overlay: clicking the window margin outside the clock starts the stopwatch', v.status.startsWith('started'), v.status);
       await p.mouse.click(680, 300); await sleep(300); v = await view(p);
       t.check('overlay: ...and clicking again stops it', v.status === 'stopped', v.status);
-      // --- right-click on the clock face: stop and reset to zero, whatever the state.
+      // --- right-click on the clock face: the same as the reset button (flyback while running).
       //     Every left click on the face starts or stops it at once (no double-click handling).
       await p.mouse.click(20, 160, { button: 'right' }); await sleep(300); v = await view(p);
       t.check('right-click in the window margin, outside the face, does nothing', v.status === 'stopped', v.status);
@@ -122,26 +137,40 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
       t.check('a click on the face while running stops it at once', v.status === 'stopped', v.status);
       await p.mouse.click(fc.x, fc.y); await sleep(150); v = await view(p);
       t.check('a click on the face while stopped part-way resumes it at once', v.status.startsWith('started') && secs(v.digits) > held, `${held} -> ${v.digits}`);
-      await sleep(300); await p.mouse.click(fc.x, fc.y, { button: 'right' }); await sleep(300); v = await view(p);
-      t.check('right-click on the face while running stops it and resets to zero', zero(v), JSON.stringify(v));
-      await p.keyboard.press('Space'); await sleep(600); await p.keyboard.press('Space');
+      await sleep(600); await p.mouse.click(fc.x, fc.y, { button: 'right' }); v = await view(p);
+      t.check('right-click on the face while running flies back to zero and keeps running', flyback(v), JSON.stringify(v));
+      await sleep(600); v = await view(p);
+      t.check('...and the release of the right button does not stop it (still counting)', v.status.startsWith('started') && secs(v.digits) >= 0.5, v.digits);
+      await p.keyboard.press('Space');
       await p.mouse.click(fc.x, fc.y, { button: 'right' }); await sleep(300); v = await view(p);
       t.check('right-click on the face while stopped part-way resets to zero (and does not resume it)', zero(v), JSON.stringify(v));
       await p.mouse.click(fc.x, fc.y, { button: 'right' }); await sleep(300); v = await view(p);
       t.check('right-click on the face at zero leaves it at zero (does not start it)', zero(v), JSON.stringify(v));
-      await p.keyboard.press('Space'); await sleep(600); await p.mouse.click(210, 210, { button: 'right' }); await sleep(300); v = await view(p);
-      t.check('right-click on the readout (part of the face) also resets', zero(v), JSON.stringify(v));
-      await p.keyboard.press('Space'); await sleep(600);
+      await p.keyboard.press('Space'); await sleep(600); await p.mouse.click(210, 210, { button: 'right' }); v = await view(p);
+      t.check('right-click on the readout (part of the face) also resets', flyback(v), JSON.stringify(v));
+      await sleep(600);
       await p.mouse.click(fc.cornerX, fc.cornerY, { button: 'right' }); await sleep(300); v = await view(p);
-      t.check('right-click in the face box corner, outside the disc, does nothing', v.status.startsWith('started'), v.status);
+      t.check('right-click in the face box corner, outside the disc, does nothing', v.status.startsWith('started') && secs(v.digits) >= 0.5, JSON.stringify(v));
       await revealControls(p); await p.mouse.click(box.gapX, box.gapY, { button: 'right' }); await sleep(300); v = await view(p);
-      t.check('right-click in a gap of the controls does nothing', v.status.startsWith('started'), v.status);
+      t.check('right-click in a gap of the controls does nothing', v.status.startsWith('started') && secs(v.digits) >= 0.5, JSON.stringify(v));
+      {
+        // A left click counts only if its own press was a primary press with no right-click in it,
+        // so a click event that some touchpad might send with a right-click can't undo a flyback.
+        await p.evaluate(() => {
+          const f = document.getElementById('face'), r = f.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.3 };
+          f.dispatchEvent(new PointerEvent('pointerdown', { ...o, button: 2 }));
+          f.dispatchEvent(new MouseEvent('contextmenu', { ...o, button: 2 }));
+          f.dispatchEvent(new MouseEvent('click', { ...o, button: 0 }));
+        });
+        v = await view(p);
+        t.check('a click event straight after a right-click on the face does not stop the flyback', flyback(v), JSON.stringify(v));
+      }
       t.check('a double-click on the face is just two clicks (start, then stop), not a reset', await (async () => {
-        await p.keyboard.press('r'); await p.mouse.move(0, 0); await sleep(800);
+        await toReady(); await p.mouse.move(0, 0); await sleep(800);
         await p.mouse.dblclick(fc.x, fc.y); await sleep(300); const w = await view(p);
         return w.status === 'stopped';
       })());
-      await p.keyboard.press('r');
+      await toReady();
       await p.mouse.move(0, 0); await sleep(800); await p.focus('#resetBtn'); await sleep(300); c = await ctl();
       t.check('overlay: keyboard focus in the controls reveals them', c.opacity === '1', c.opacity);
       await p.evaluate(() => document.activeElement.blur());

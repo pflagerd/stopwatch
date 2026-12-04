@@ -140,8 +140,20 @@ function toggle() {
   else start();
 }
 
-/** Back to zero. Also stops it if it's running, like the countdown timer's reset. */
+/** Back to zero. While running it's a "flyback" reset, as on the owner's own
+ *  stopwatches: the time jumps to zero and keeps running, so a new interval
+ *  starts at once (STARTED shows the time of the reset). Otherwise it goes back
+ *  to READY 00:00.00 and stays stopped. The ⟲ button, a right-click on the
+ *  face, R and Esc all call this. */
 function reset() {
+  if (state.status === 'running') {
+    const now = Date.now();
+    state.elapsed = 0;
+    state.startAt = now;
+    state.firstStartAt = now;
+    changed();
+    return;
+  }
   releaseWakeLock();
   state.status = 'idle';
   state.elapsed = 0;
@@ -387,8 +399,9 @@ function lockDownBrowserDefaults() {
 
 /*
  * Right-click on the clock face is the ⟲ button: it calls the same reset(), so
- * whatever state the stopwatch is in, it stops and goes back to zero, as the
- * reset button on a real stopwatch does (the owner's rule). R and Esc do the same.
+ * the two can't differ (the owner's rule). R and Esc do the same. See reset():
+ * while running it flies back to zero and keeps running; otherwise it goes back
+ * to READY 00:00.00.
  *
  * Why right-click and not double-click: a browser delivers a double-click's
  * first click before it can know a second one is coming (click, click, then
@@ -402,6 +415,13 @@ function lockDownBrowserDefaults() {
  * for button 2: on Linux it comes on the press, and on a touch screen I believe
  * Chromium fires it for a long press too. Its menu is already cancelled by
  * lockDownBrowserDefaults(), so nothing else happens.
+ *
+ * A left click counts only if the press that made it was a plain primary press
+ * with no context-menu gesture in it (pressIsClick). The UI Events spec says a
+ * right press makes no click (https://w3c.github.io/uievents/#event-type-click),
+ * but if a touchpad or a long press ever turns one into a click, this keeps it
+ * from starting or stopping the stopwatch right after a reset. I haven't seen
+ * that happen; it's a guard.
  *
  * "The face" is the dial's disc (r = 98 in the SVG's 200-unit viewBox), not its
  * square box, so the window's corners and margins do nothing. The readout in the
@@ -425,11 +445,14 @@ function bindEvents() {
   // Click to start / stop: anywhere in the window except the controls overlay,
   // which is only as big as the controls it holds (gaps included), so a click
   // meant for a control never starts or stops the stopwatch.
+  let pressIsClick = true;   // see the notes above onFace()
+  addEventListener('pointerdown', (e) => { pressIsClick = e.button === 0; }, { capture: true });
   document.addEventListener('click', (e) => {
-    if (e.button === 0 && !e.target.closest('#controls')) toggle();
+    if (e.button === 0 && pressIsClick && !e.target.closest('#controls')) toggle();
   });
-  // Right-click on the clock face: stop and reset to zero (see the notes above onFace()).
+  // Right-click on the clock face: the same as the ⟲ button (see the notes above onFace()).
   document.addEventListener('contextmenu', (e) => {
+    pressIsClick = false;
     if (!e.target.closest('#controls') && onFace(e)) reset();
   });
   el.startBtn.addEventListener('click', toggle);

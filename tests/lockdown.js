@@ -56,7 +56,9 @@ const BLOCKED = ['Control+s', 'Control+p', 'Control+r', 'F5', 'Control+Equal', '
     await p.keyboard.press('Space'); v = await view(p); t.check('Space stops', v.status === 'stopped', v.status);
     await p.keyboard.press('r'); v = await view(p); t.check('R resets to zero', v.status === 'ready' && v.digits === '00:00.00', v.digits);
     await p.keyboard.press('Enter'); await sleep(300); v = await view(p); t.check('Enter (no button focused) starts', v.status.startsWith('started'), v.status);
-    await p.keyboard.press('Escape'); v = await view(p); t.check('Esc resets to zero', v.status === 'ready' && v.digits === '00:00.00', v.digits);
+    // Esc while running is a flyback reset: back to zero, still running; Space then stops it.
+    await p.keyboard.press('Escape'); v = await view(p); t.check('Esc resets to zero (while running it keeps running)', v.status.startsWith('started') && v.digits.startsWith('00:00.'), JSON.stringify(v));
+    await p.keyboard.press('Space'); await p.keyboard.press('r');
 
     // 4. Tab, and Enter / Space on a focused button
     await p.keyboard.press('Tab'); l = await last();
