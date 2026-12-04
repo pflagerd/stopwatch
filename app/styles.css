@@ -82,6 +82,12 @@ body {
 .face svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 .disc { fill: var(--face); }
+/* Reset pusher: the same greys as the ticks and track, so it reads as part of
+   the case. The cap is lit (--accent outline) while the pointer is over it. */
+.pusher-stem { fill: var(--tick); }
+.pusher-cap { fill: var(--btn); stroke: var(--tick-major); stroke-width: 1; }
+.pusher-hit { fill: transparent; }
+.pusher:hover .pusher-cap { fill: var(--btn-hover); stroke: var(--accent); }
 .ticks line { stroke: var(--tick); stroke-width: 0.8; stroke-linecap: round; }
 .ticks line.major { stroke: var(--tick-major); stroke-width: 1.6; }
 

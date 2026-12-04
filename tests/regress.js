@@ -165,6 +165,26 @@ const { chromium, ROOT, sleep, freePort, startServer, startTarget, launchOptions
         v = await view(p);
         t.check('a click event straight after a right-click on the face does not stop the flyback', flyback(v), JSON.stringify(v));
       }
+      {
+        // --- the reset pusher on the rim at about 10:30: clicking it is the reset button, and it
+        //     sinks in (a Web Animation on #pusherMove) on every reset.
+        const pu = await p.evaluate(() => {
+          const r = document.querySelector('#pusher .pusher-hit').getBoundingClientRect(), f = document.querySelector('#face svg').getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, fx: f.left + f.width / 2, fy: f.top + f.height / 2, inBox: r.left >= f.left && r.top >= f.top };
+        });
+        t.check('pusher: drawn up and to the left of the centre (about 10:30), inside the face box', pu.x < pu.fx - 50 && pu.y < pu.fy - 50 && Math.abs((pu.fx - pu.x) - (pu.fy - pu.y)) < 4 && pu.inBox, JSON.stringify(pu));
+        const animating = () => p.evaluate(() => document.getElementById('pusherMove').getAnimations().length > 0);
+        await toReady(); await sleep(400);
+        await p.keyboard.press('r'); t.check('pusher: R animates it', await animating());
+        await p.keyboard.press('Space'); await sleep(600); await p.mouse.click(pu.x, pu.y); v = await view(p);
+        t.check('pusher: a click on it while running flies back to zero and keeps running', flyback(v), JSON.stringify(v));
+        t.check('pusher: ...and animates it', await animating());
+        await sleep(400); t.check('pusher: the animation is over after 0.4 s', !(await animating()));
+        await p.keyboard.press('Space'); await p.mouse.click(pu.x, pu.y); v = await view(p);
+        t.check('pusher: a click on it while stopped resets to READY 00:00.00', zero(v), JSON.stringify(v));
+        await sleep(300); await p.mouse.click(pu.x, pu.y); v = await view(p);
+        t.check('pusher: a click on it at zero does not start it', zero(v), JSON.stringify(v));
+      }
       t.check('a double-click on the face is just two clicks (start, then stop), not a reset', await (async () => {
         await toReady(); await p.mouse.move(0, 0); await sleep(800);
         await p.mouse.dblclick(fc.x, fc.y); await sleep(300); const w = await view(p);
